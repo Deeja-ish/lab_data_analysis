@@ -1,0 +1,199 @@
+library(tidyverse)
+library(rmarkdown)
+
+data_batch = read_csv("batch_data.csv")
+
+head(data_batch)
+summary(data_batch)
+str(data_batch)
+names(data_batch)
+is.na(data_batch)
+unique(data_batch$operator)
+
+hist(data_batch$purity_percentage)
+hist(data_batch$yield_pct)
+
+# a histogram to see how the yield column performs
+
+ggplot(data_batch, aes(x=yield_pct)) +
+  geom_histogram(bins = 25, fill='blue', color='white') +
+  labs(title = "Distribution of the yield column",
+       x= "Yield %",
+       y = 'Number of batches'
+       )
+
+ggplot(data_batch, aes(x=yield_pct, fill = reactor)) +
+  geom_histogram(bins = 25, color='white', alpha = 0.6, position="dodge") +
+  labs(title = "Distribution of the yield column",
+       x= "Yield % by different reactors",
+       y = 'Number of batches',
+  ) +
+  theme_minimal()
+
+# a histogram to see the purity percentage and the cycle time hours 
+ggplot(data_batch, aes(x=purity_percentage)) + 
+  geom_histogram(bins= 25, fill='forestgreen', alpha=0.6, color="white") +
+  labs(
+    title="Distribution of purity Percentage",
+    x= "Purity %",
+    y = "Number od batches"
+  )+
+  theme_minimal()
+
+ # Histogram for cycle time
+ggplot(data_batch, aes(x=cycle_time_hours)) +
+  geom_histogram(fill="yellow", alpha=0.6, color="white", bins=25) +
+  labs(
+    title = "Distribution of cycle time hours",
+    x = "Cycle time hours",
+    y = "Number of batches"
+  ) +
+  theme_minimal()
+
+# to create a long format of my data with yield_pct, purity_pct and cycle time hrs
+batch_data_long <- data_batch %>%
+  pivot_longer(
+    cols = c(yield_pct, purity_percentage, cycle_time_hours),
+    names_to = "names",
+    values_to = "values"
+  )
+
+summary(batch_data_long)
+
+# a hist plot for all the columns 
+ggplot(batch_data_long, aes(x=values)) +
+  geom_histogram(fill='steelblue', color='white', bins=25, alpha=0.6) +
+  facet_wrap(~names, scales='free_x') +
+  labs(
+    title = "Distributions side by side",
+    x = "Value",
+    y = "count"
+  ) +
+  theme_minimal()
+
+# lets plot a boxplot to see the variation of yield by different reactors
+ggplot(data_batch, aes(x=reactor, y=yield_pct)) +
+  geom_boxplot(fill="darkblue", alpha=0.8) +
+  labs(
+    title = "Distribution of yield by diffrenet reactors",
+    x = "Reactor",
+    y = "Yield %"
+  ) +
+  theme_minimal()
+
+ggplot(data_batch, aes(x=operator, y=yield_pct)) +
+  geom_boxplot(fill="darkgreen", alpha=0.8) +
+  labs(
+    title = "Distribution of yield by diffrenet operators",
+    x = "Operators",
+    y = "Yield %"
+  ) +
+  theme_minimal()
+
+table(data_batch$reactor, data_batch$operator)
+
+# create new colums to identify ouliners 
+data_batch <- data_batch %>% 
+  mutate(
+    yield_z = (yield_pct - mean(yield_pct)) / sd(yield_pct),
+    purity_z = (purity_percentage - mean(purity_percentage)) / sd(purity_percentage),
+    cycle_z = (cycle_time_hours - mean(cycle_time_hours)) / sd(cycle_time_hours)
+  )
+# lets check for the ouliners 
+
+data_batch <- data_batch %>%
+  mutate(
+    ouliner_col = ifelse(abs(yield_z > 2) | abs(purity_z > 2) | abs(cycle_z) > 2, "Outliner" , "Normal")
+  )
+
+
+outliners = data_batch %>%
+  filter( ouliner_col == "Outliner") %>%
+  select(batch_id, reactor, operator, yield_pct, purity_percentage, cycle_time_hours,yield_z, purity_z, cycle_z)
+
+
+print(outliners)
+
+ # next analysis is to plot a relationship between yield and catalyst charge
+ggplot(data_batch, aes(x=catalyst_charge_g, y=yield_pct)) +
+  geom_point(aes(color=reactor), size= 2, alpha=0.7) +
+  geom_smooth(method = "loess", se= TRUE, color='black') +
+  labs(
+    title = "Scatter Plot of catalyst and yield",
+    x = 'Catalyst',
+    y = 'Yield %'
+  )
+
+# catalyst charge and purity percentage
+ggplot(data_batch, aes(x=catalyst_charge_g, y=purity_percentage)) +
+  geom_point(aes(colour = reactor), size=2, alpha=0.7) +
+  geom_smooth(color="black", method = 'loess', se=TRUE) +
+  labs(
+    title = 'Scatter Plot of catalyst and purity',
+    x ='catalyst',
+    y ='purity %'
+  ) +
+  theme_minimal()
+
+# check how temperature affects yield percentage
+data_batch <- data_batch %>%
+  mutate(
+    temp_deriviative = max_temp_reached - 80.0
+  )
+
+ggplot(data_batch, aes(x=temp_deriviative, y=yield_pct)) +
+  geom_point(aes(colour = operator), size=2, alpha=0.7) +
+  geom_vline(xintercept = 0, linetype='dashed', color='red') +
+  geom_smooth(color="black", method = 'loess', se=TRUE) +
+  labs(
+    title = 'Yield Vs temperature derivation from target',
+    x ='Temprature derivative',
+    y ='Yield %'
+  ) +
+  theme_minimal()
+  
+  
+  ggplot(data_batch, aes(x=temp_deriviative, y=purity_percentage)) +
+    geom_point(aes(colour = operator), size=2, alpha=0.7) +
+    geom_vline(xintercept = 0, linetype='dashed', color='red') +
+  geom_smooth(color="black", method = 'loess', se=TRUE) +
+    labs(
+      title = 'Temperature Vs temperature derivation from target',
+      x ='Temprature derivative',
+      y ='Purity percentage %'
+    ) +
+    theme_minimal()
+
+batch_summary <- data_batch %>% 
+  group_by(reactor) %>%
+  summarise(
+    mean_yield = mean(yield_pct),
+    std_yield = sd(yield_pct),
+    mean_purity = mean(purity_percentage),
+    std_purity = sd(purity_percentage),
+    mean_cycle = mean(cycle_time_hours),
+    std_cycle = sd(cycle_time_hours),
+    outlier = sum(ouliner_col == "Outliner"),
+    batch_count = n()
+  )
+
+print(batch_summary)
+
+batch_summary_op <- data_batch %>% 
+  group_by(operator) %>%
+  summarise(
+    mean_yield = mean(yield_pct),
+    std_yield = sd(yield_pct),
+    mean_purity = mean(purity_percentage),
+    std_purity = sd(purity_percentage),
+    mean_cycle = mean(cycle_time_hours),
+    std_cycle = sd(cycle_time_hours),
+    outlier = sum(ouliner_col == "Outliner"),
+    batch_count = n()
+  )
+
+print(batch_summary_op)
+
+library(rmarkdown)
+
+write.csv(data_batch, "data_batch.csv")
